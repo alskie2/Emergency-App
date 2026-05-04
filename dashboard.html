@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeLink – Emergency Response</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- GUARD SCREEN -->
+<div class="guard-screen" id="guard-screen">
+  <div class="guard-logo">
+    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+      <path d="M16 3L4 8v8c0 6.627 5.148 11.5 12 13 6.852-1.5 12-6.373 12-13V8L16 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M11 16l3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="spinner"></div>
+  <div class="guard-text">Checking your session…</div>
+</div>
+
+<div class="layout" id="app" style="display:none">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-mark">
+        <svg viewBox="0 0 32 32" fill="none" width="22" height="22">
+          <path d="M16 3L4 8v8c0 6.627 5.148 11.5 12 13 6.852-1.5 12-6.373 12-13V8L16 3z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M11 16l3 3 7-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="page-title" id="page-title">Dashboard</div>
+        <div class="page-sub" id="page-sub">Welcome back — you are not alone.</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="status-pill active-pill">
+        <span class="pulse-dot"></span>
+        <span>Live</span>
+      </div>
+      <div class="topbar-avatar" onclick="goPage('profile', document.querySelector('[data-page=profile]'))" id="user-avatar-top">?</div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <div class="main">
+    <div class="pages-container">
+
+      <!-- ══════════════════════════════════════════════════════
+           DASHBOARD PAGE
+      ══════════════════════════════════════════════════════ -->
+      <div class="page active" id="page-dashboard">
+
+        <!-- SOS CARD -->
+        <div class="sos-card">
+          <div class="sos-rings">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="sos-inner">
+            <p class="sos-label">Emergency Alert</p>
+            <!--
+              app.js expects: onmousedown="startSOS()" onmouseup="cancelHold()" ontouchstart="startSOS()" ontouchend="cancelHold()"
+            -->
+            <button class="sos-btn" id="sos-btn"
+              onmousedown="startSOS()" onmouseup="cancelHold()" onmouseleave="cancelHold()"
+              ontouchstart="startSOS()" ontouchend="cancelHold()">
+              SOS
+            </button>
+            <p class="sos-hint">Hold 2 seconds to activate</p>
+          </div>
+        </div>
+
+        <!-- STAT CARDS -->
+        <div class="dash-grid">
+          <div class="stat-card">
+            <div class="stat-label">Contacts</div>
+            <!-- app.js: contact-count -->
+            <div class="stat-value" id="contact-count">0</div>
+            <div class="stat-sub">Ready to respond</div>
+          </div>
+          <div class="stat-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <div class="stat-label" style="margin-bottom:0">Location</div>
+              <!-- app.js: refreshLocation() -->
+              <button id="loc-refresh-btn" onclick="refreshLocation()" style="
+                background:transparent;border:1px solid var(--border-mid);border-radius:5px;
+                color:var(--text-3);font-size:10px;font-weight:700;letter-spacing:0.5px;
+                padding:3px 7px;cursor:pointer;font-family:Barlow,sans-serif;
+                text-transform:uppercase;line-height:1.4;transition:all 0.15s
+              ">Refresh</button>
+            </div>
+            <!-- app.js: loc-address + loc-status -->
+            <div class="stat-value loc-val" id="loc-address">Acquiring…</div>
+            <div class="stat-sub" id="loc-status">Getting GPS...</div>
+          </div>
+          <div class="stat-card span-full">
+            <div class="stat-label">GPS Coordinates</div>
+            <!-- app.js: loc-coords -->
+            <div class="stat-value" id="loc-coords" style="font-size:15px;font-family:'IBM Plex Mono',monospace;color:var(--text-2)">—</div>
+            <div class="stat-sub">Live tracking active</div>
+          </div>
+        </div>
+
+        <!-- HOTLINES STRIP -->
+        <div class="hotline-strip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.4 2 2 0 0 1 3.6 1.22h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.78a16 16 0 0 0 6.29 6.29l.97-.87a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Emergency&nbsp;<strong>911</strong></span>
+          <span class="hotline-sep">·</span>
+          <span>Women&nbsp;<strong>1343</strong></span>
+          <span class="hotline-sep">·</span>
+          <span>NDRRMC&nbsp;<strong>911</strong></span>
+        </div>
+
+        <!-- QUICK CONTACTS -->
+        <div class="section-header">
+          <span class="section-title">Quick Contacts</span>
+          <button class="section-link" onclick="goPage('contacts', document.querySelector('[data-page=contacts]'))">Manage</button>
+        </div>
+        <!-- app.js: renderMiniContacts → id="mini-contacts-list" -->
+        <div class="contacts-list" id="mini-contacts-list">
+          <div class="empty-state">Add trusted contacts in the Contacts section</div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════
+           CONTACTS PAGE
+      ══════════════════════════════════════════════════════ -->
+      <div class="page" id="page-contacts">
+        <div class="section-header">
+          <span class="section-title">Add Contact</span>
+        </div>
+        <div class="form-stack">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Full Name</label>
+              <!-- app.js: contact-name -->
+              <input type="text" id="contact-name" class="form-input" placeholder="e.g. Maria Santos" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Relationship</label>
+              <!-- app.js: contact-rel -->
+              <select id="contact-rel" class="form-select">
+                <option>Friend</option>
+                <option>Family</option>
+                <option>Guardian</option>
+                <option>Emergency Service</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Email (for Gmail alerts)</label>
+              <!-- app.js: contact-email -->
+              <input type="email" id="contact-email" class="form-input" placeholder="email@example.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phone (for SMS)</label>
+              <!-- app.js: contact-phone -->
+              <input type="tel" id="contact-phone" class="form-input" placeholder="+63 9xx xxx xxxx">
+            </div>
+          </div>
+
+          <!-- Trusted contact toggle -->
+          <div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);border:1px solid var(--border-mid);border-radius:8px;padding:12px 14px;margin-bottom:4px;">
+            <div>
+              <div style="font-size:13px;font-weight:600;color:var(--text-1)">Trusted Contact</div>
+              <div style="font-size:11px;color:var(--text-3);margin-top:2px">Only trusted contacts receive SOS alerts</div>
+            </div>
+            <label class="toggle" style="flex-shrink:0">
+              <input type="checkbox" id="contact-trusted">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </label>
+          </div>
+        </div>
+        <!-- app.js: id="add-contact-btn" onclick="addContact()" -->
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button class="btn btn-primary" id="add-contact-btn" onclick="addContact()" style="flex:1">Add Contact</button>
+          <button class="btn btn-secondary" id="cancel-edit-btn" onclick="cancelEdit()" style="display:none;flex-shrink:0">Cancel</button>
+        </div>
+
+        <div class="section-header" style="margin-top:28px;">
+          <span class="section-title">Your Contacts</span>
+        </div>
+        <!-- app.js: renderContactsList → id="contacts-list" -->
+        <div id="contacts-list">
+          <div class="empty-state">No contacts yet. Add one above.</div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════
+           MAP PAGE
+      ══════════════════════════════════════════════════════ -->
+      <div class="page" id="page-map">
+        <!-- app.js: id="map-container" -->
+        <div class="map-wrap" id="map-container"></div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════
+           PROFILE PAGE
+      ══════════════════════════════════════════════════════ -->
+      <div class="page" id="page-profile">
+        <div class="profile-hero">
+          <!-- app.js sets innerHTML of id="user-avatar-top" and looks for profile-name, profile-email -->
+          <div class="profile-avatar-lg" id="profile-avatar">?</div>
+          <div class="profile-info">
+            <div class="profile-name" id="profile-name">User</div>
+            <div class="profile-email" id="profile-email">email@example.com</div>
+            <div class="profile-since" id="profile-joined">Joined recently</div>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-cell">
+            <div class="info-label">User ID</div>
+            <div class="info-value mono" id="profile-uid">—</div>
+          </div>
+          <div class="info-cell">
+            <div class="info-label">Trusted Contacts</div>
+            <div class="info-value" id="profile-contacts">0</div>
+          </div>
+        </div>
+
+        <div class="section-header" style="margin-top:28px;">
+          <span class="section-title">Change Password</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">New Password</label>
+            <input type="password" id="new-pw" class="form-input" placeholder="••••••••">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm Password</label>
+            <input type="password" id="new-pw2" class="form-input" placeholder="••••••••">
+          </div>
+        </div>
+        <button class="btn btn-primary full-btn" onclick="changePassword()">Update Password</button>
+
+        <div style="margin-top:20px;">
+          <button class="btn btn-danger full-btn" onclick="handleLogout()">Sign Out</button>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════
+           SETTINGS PAGE
+      ══════════════════════════════════════════════════════ -->
+      <div class="page" id="page-settings">
+        <div class="section-header">
+          <span class="section-title">Safety Settings</span>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-name">Gmail Alerts on SOS</div>
+            <div class="setting-desc">Auto-send email alerts to contacts with email addresses</div>
+          </div>
+          <label class="toggle">
+            <!-- app.js: id="gmail-toggle-chk" -->
+            <input type="checkbox" id="gmail-toggle-chk" checked>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="section-header" style="margin-top:24px;">
+          <span class="section-title">Profile Settings</span>
+        </div>
+        <div class="card">
+          <div class="form-group">
+            <label class="form-label">Display Name</label>
+            <!-- app.js: user-name-setting -->
+            <input type="text" class="form-input" placeholder="Your name" id="user-name-setting">
+          </div>
+          <div class="form-group">
+            <label class="form-label">SOS Message Prefix</label>
+            <!-- app.js: sos-message -->
+            <input type="text" class="form-input" placeholder="🚨 EMERGENCY! I need help. My location:" id="sos-message">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Your Phone (for self-alert)</label>
+            <!-- app.js: owner-phone -->
+            <input type="tel" class="form-input" placeholder="+63 9xx xxx xxxx" id="owner-phone">
+          </div>
+        </div>
+
+        <div class="section-header" style="margin-top:24px;">
+          <span class="section-title">SMS via Semaphore</span>
+        </div>
+        <div class="card">
+          <p class="card-note">Optional: Semaphore API for automated SMS (Philippines). Leave blank to use manual SMS app.</p>
+          <div class="form-group">
+            <label class="form-label">Semaphore API Key</label>
+            <!-- app.js: semaphore-key -->
+            <input type="password" class="form-input" placeholder="API key" id="semaphore-key">
+          </div>
+        </div>
+
+        <div class="section-header" style="margin-top:24px;">
+          <span class="section-title">EmailJS Config</span>
+        </div>
+        <div class="card">
+          <p class="card-note">Required for Gmail SOS alerts. Get your credentials at emailjs.com</p>
+          <div class="form-group">
+            <label class="form-label">Public Key</label>
+            <!-- app.js: emailjs-pubkey -->
+            <input type="text" class="form-input" placeholder="Public key" id="emailjs-pubkey">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Service ID</label>
+            <!-- app.js: emailjs-service -->
+            <input type="text" class="form-input" placeholder="service_xxxxxxx" id="emailjs-service">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Template ID</label>
+            <!-- app.js: emailjs-template -->
+            <input type="text" class="form-input" placeholder="template_xxxxxxx" id="emailjs-template">
+          </div>
+          <!-- app.js: id="save-settings-btn" onclick="saveSettings()" -->
+          <button class="btn btn-primary full-btn" id="save-settings-btn" onclick="saveSettings()">Save Settings</button>
+        </div>
+
+        <div class="section-header" style="margin-top:28px;">
+          <span class="section-title danger-title">Danger Zone</span>
+        </div>
+        <button class="btn btn-danger full-btn" onclick="handleLogout()">Sign Out</button>
+      </div>
+
+    </div><!-- /pages-container -->
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <div class="bottom-nav-item active" data-page="dashboard" onclick="goPage('dashboard',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Home</span>
+    </div>
+    <div class="bottom-nav-item" data-page="contacts" onclick="goPage('contacts',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Contacts</span>
+    </div>
+    <div class="bottom-nav-item" data-page="map" onclick="goPage('map',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+      <span>Map</span>
+    </div>
+    <div class="bottom-nav-item" data-page="profile" onclick="goPage('profile',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Profile</span>
+    </div>
+    <div class="bottom-nav-item" data-page="settings" onclick="goPage('settings',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+      <span>Settings</span>
+    </div>
+  </nav>
+
+</div>
+
+<!-- SOS ACTIVATION OVERLAY -->
+<!-- app.js expects: id="sos-overlay" -->
+<div class="activation-overlay" id="sos-overlay">
+  <div class="activation-top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <div class="activation-title">🚨 SOS Activated</div>
+    <div class="activation-sub">Sending emergency alerts now…</div>
+  </div>
+
+  <div class="activation-checks">
+    <!-- app.js: id="chk-msg" .done class when sent -->
+    <div class="activation-check" id="chk-msg">
+      <div class="check-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <span>Alert message composed</span>
+    </div>
+    <!-- app.js: id="chk-loc" .done class + id="chk-loc-val" filled -->
+    <div class="activation-check" id="chk-loc">
+      <div class="check-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <span>Location: <span id="chk-loc-val">getting GPS…</span></span>
+    </div>
+  </div>
+
+  <!-- SMS status: app.js id="act-sms-status" -->
+  <div style="width:100%;max-width:300px;background:rgba(255,255,255,0.08);border-radius:10px;padding:14px;">
+    <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:rgba(255,255,255,0.5);margin-bottom:6px;">SMS Status</div>
+    <div id="act-sms-status" style="font-size:13px;font-weight:600;color:rgba(255,255,255,0.85);">Sending…</div>
+  </div>
+
+  <!-- Email status: app.js id="act-email-status" -->
+  <div style="width:100%;max-width:300px;background:rgba(255,255,255,0.08);border-radius:10px;padding:14px;">
+    <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:rgba(255,255,255,0.5);margin-bottom:6px;">Gmail Status</div>
+    <div id="act-email-status" style="font-size:13px;font-weight:600;color:rgba(255,255,255,0.85);">Sending…</div>
+  </div>
+
+  <div class="activation-btns">
+    <!-- app.js: closeOverlay() -->
+    <button class="btn btn-ghost full-btn" onclick="closeOverlay()">Close</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span id="toast-icon"></span>
+  <span id="toast-msg"></span>
+</div>
+
+<!-- SCRIPTS — order matters: config → db → app -->
+<script src="firebase-config.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+
+<script>
+// ─── AUTH GUARD + PROFILE HYDRATION ──────────────────────────────────────────
+// Runs after app.js is loaded. app.js's window.load handler waits for
+// window._userId to be set, so we set it here and then kick off init manually.
+(async () => {
+  DB.init();
+  const user = await DB.requireAuth(); // redirects to index.html if not logged in
+  if (!user) return;
+
+  window._userId = user.uid;
+
+  // Hide guard, show app
+  document.getElementById('guard-screen').classList.add('hide');
+  document.getElementById('app').style.display = 'flex';
+
+  // Hydrate topbar avatar + profile page
+  try {
+    const profile = await DB.getUserProfile(user.uid);
+    const name    = profile?.name  || user.email || 'User';
+    const email   = profile?.email || user.email || '';
+    const initial = name[0].toUpperCase();
+
+    // Topbar avatar
+    const avatarTop = document.getElementById('user-avatar-top');
+    if (avatarTop) avatarTop.textContent = initial;
+
+    // Profile page
+    const profAvatar  = document.getElementById('profile-avatar');
+    const profName    = document.getElementById('profile-name');
+    const profEmail   = document.getElementById('profile-email');
+    const profUid     = document.getElementById('profile-uid');
+    const profJoined  = document.getElementById('profile-joined');
+
+    if (profAvatar) profAvatar.textContent = initial;
+    if (profName)   profName.textContent   = name;
+    if (profEmail)  profEmail.textContent  = email;
+    if (profUid)    profUid.textContent    = user.uid.slice(0, 16) + '…';
+    if (profJoined) {
+      const ts = profile?.createdAt;
+      profJoined.textContent = ts
+        ? 'Joined ' + new Date(ts).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
+        : 'Joined recently';
+    }
+  } catch (e) {
+    console.warn('Profile hydration failed:', e);
+  }
+
+  // Now trigger app.js initialization (it waits for window._userId)
+  // app.js window.load fires after this script too, but _userId is now set.
+  // Manually call the pieces in case load already fired before _userId was ready:
+  try {
+    initLocation();
+    await loadContactsList();
+    await loadSettings();
+    goPage('dashboard', document.querySelector('[data-page=dashboard]'));
+  } catch (e) {
+    console.error('Post-auth init error:', e);
+  }
+})();
+
+// ─── CHANGE PASSWORD ──────────────────────────────────────────────────────────
+async function changePassword() {
+  const pw  = document.getElementById('new-pw')?.value;
+  const pw2 = document.getElementById('new-pw2')?.value;
+  if (!pw || !pw2)    { showToast('WARN', 'Fill in both fields'); return; }
+  if (pw !== pw2)     { showToast('WARN', 'Passwords do not match'); return; }
+  if (pw.length < 6)  { showToast('WARN', 'Min. 6 characters required'); return; }
+  try {
+    const user = firebase.auth().currentUser;
+    await user.updatePassword(pw);
+    showToast('✅', 'Password updated!');
+    document.getElementById('new-pw').value  = '';
+    document.getElementById('new-pw2').value = '';
+  } catch (e) {
+    console.error('Password change failed:', e);
+    showToast('ERR', e.message || 'Password update failed');
+  }
+}
+</script>
+</body>
+</html>

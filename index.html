@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeLink – Login</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<link rel="stylesheet" href="style.css">
+<style>
+/* ── Auth-page-only styles (layered on top of style.css) ─── */
+
+.auth-wrap {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--bg);
+  /* Diagonal texture from the SOS card — same brand feel */
+  background-image: repeating-linear-gradient(
+    -55deg,
+    transparent,
+    transparent 36px,
+    rgba(255,255,255,0.013) 36px,
+    rgba(255,255,255,0.013) 37px
+  );
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border-mid);
+  border-radius: 16px;
+  padding: 32px 28px 28px;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+}
+
+/* Brand header — mirrors dashboard topbar feel */
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.auth-brand-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--red);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 16px var(--red-glow);
+}
+
+.auth-brand-name {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.auth-brand-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  font-weight: 500;
+  margin-top: 3px;
+  letter-spacing: 0.2px;
+}
+
+/* Section title — same pattern as dashboard */
+.auth-section-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 16px;
+}
+
+/* Error banner */
+.auth-error {
+  display: none;
+  background: rgba(232,56,42,0.08);
+  border: 1px solid rgba(232,56,42,0.25);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--red);
+  margin-bottom: 16px;
+  line-height: 1.4;
+}
+.auth-error.show { display: block; }
+
+/* Firebase config warning — amber, same as hotline-strip */
+.config-warn {
+  background: rgba(245,166,35,0.07);
+  border: 1px solid rgba(245,166,35,0.2);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12px;
+  color: var(--amber);
+  line-height: 1.7;
+  margin-bottom: 20px;
+  display: none;
+}
+.config-warn.show { display: block; }
+.config-warn strong { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 700; }
+.config-warn code {
+  font-family: 'IBM Plex Mono', monospace;
+  background: rgba(0,0,0,0.2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+/* Password wrapper */
+.input-wrap {
+  position: relative;
+}
+.input-wrap .form-input {
+  padding-right: 42px;
+}
+.toggle-pw {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 16px;
+  cursor: pointer;
+  color: var(--text-3);
+  user-select: none;
+  -webkit-user-select: none;
+  line-height: 1;
+}
+
+/* Switch link */
+.auth-switch {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3);
+  margin-top: 20px;
+  font-weight: 500;
+}
+.auth-switch a {
+  color: var(--blue);
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: none;
+}
+.auth-switch a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN — same guard-screen pattern as dashboard -->
+<div class="guard-screen" id="loading-screen">
+  <div class="guard-logo" style="color:var(--red)">
+    <svg viewBox="0 0 32 32" fill="none" width="40" height="40">
+      <path d="M16 3L4 8v8c0 6.627 5.148 11.5 12 13 6.852-1.5 12-6.373 12-13V8L16 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M11 16l3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="spinner"></div>
+  <div class="guard-text">Starting SafeLink…</div>
+</div>
+
+<!-- AUTH PAGE -->
+<div class="auth-wrap" id="auth-page" style="display:none">
+  <div class="auth-box">
+
+    <!-- Brand header -->
+    <div class="auth-brand">
+      <div class="auth-brand-icon">
+        <svg viewBox="0 0 32 32" fill="none" width="22" height="22">
+          <path d="M16 3L4 8v8c0 6.627 5.148 11.5 12 13 6.852-1.5 12-6.373 12-13V8L16 3z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M11 16l3 3 7-7" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="auth-brand-name">SafeLink</div>
+        <div class="auth-brand-sub">Stay safe. We're here.</div>
+      </div>
+    </div>
+
+    <!-- Firebase config warning -->
+    <div class="config-warn" id="fw-banner">
+      <strong>⚙️ Firebase not configured yet</strong>
+      Open <code>firebase-config.js</code> and paste your Firebase project credentials.
+    </div>
+
+    <!-- ── LOGIN SECTION ── -->
+    <div id="login-section">
+      <div class="auth-section-title">Sign In</div>
+      <div class="auth-error" id="login-error"></div>
+
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="login-email" type="email" placeholder="you@example.com" autocomplete="email"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <div class="input-wrap">
+          <input class="form-input" id="login-pw" type="password" placeholder="••••••••" autocomplete="current-password"/>
+          <span class="toggle-pw" onclick="togglePw('login-pw',this)">👁</span>
+        </div>
+      </div>
+
+      <button class="btn btn-primary full-btn" id="login-btn" onclick="handleLogin()" style="margin-top:8px;">
+        Login →
+      </button>
+
+      <div class="auth-switch">
+        Don't have an account? <a onclick="showSection('register')">Create one</a>
+      </div>
+    </div>
+
+    <!-- ── REGISTER SECTION ── -->
+    <div id="register-section" style="display:none">
+      <div class="auth-section-title">Create Account</div>
+      <div class="auth-error" id="reg-error"></div>
+
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input class="form-input" id="reg-name" type="text" placeholder="e.g. Christine Reyes"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="reg-email" type="email" placeholder="you@example.com" autocomplete="email"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">
+          Password
+          <span style="color:var(--text-3);font-size:11px;text-transform:none;letter-spacing:0"> (min. 6 chars)</span>
+        </label>
+        <div class="input-wrap">
+          <input class="form-input" id="reg-pw" type="password" placeholder="••••••••" autocomplete="new-password"/>
+          <span class="toggle-pw" onclick="togglePw('reg-pw',this)">👁</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password</label>
+        <div class="input-wrap">
+          <input class="form-input" id="reg-pw2" type="password" placeholder="••••••••"/>
+          <span class="toggle-pw" onclick="togglePw('reg-pw2',this)">👁</span>
+        </div>
+      </div>
+
+      <button class="btn btn-primary full-btn" id="reg-btn" onclick="handleRegister()" style="margin-top:8px;">
+        Create Account →
+      </button>
+
+      <div class="auth-switch">
+        Already have an account? <a onclick="showSection('login')">Sign in</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TOAST (same markup as dashboard) -->
+<div class="toast" id="toast"><span id="toast-icon"></span><span id="toast-msg"></span></div>
+
+<script src="firebase-config.js"></script>
+<script src="db.js"></script>
+<script>
+const configured = FIREBASE_CONFIG.apiKey !== 'PASTE_YOUR_API_KEY_HERE';
+
+if (!configured) {
+  document.getElementById('loading-screen').classList.add('hide');
+  document.getElementById('auth-page').style.display = 'flex';
+  document.getElementById('fw-banner').classList.add('show');
+} else {
+  DB.init();
+  DB.getAuthUser().then(user => {
+    document.getElementById('loading-screen').classList.add('hide');
+    if (user) { window.location.href = 'dashboard.html'; }
+    else       { document.getElementById('auth-page').style.display = 'flex'; }
+  });
+}
+
+function showSection(s) {
+  document.getElementById('login-section').style.display    = s === 'login'    ? 'block' : 'none';
+  document.getElementById('register-section').style.display = s === 'register' ? 'block' : 'none';
+  document.querySelectorAll('.auth-error').forEach(e => { e.classList.remove('show'); e.textContent = ''; });
+}
+
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+function togglePw(id, btn) {
+  const inp = document.getElementById(id);
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+  btn.textContent = inp.type === 'password' ? '👁' : '🙈';
+}
+
+function setBtnState(id, loading, label) {
+  const b = document.getElementById(id);
+  b.disabled = loading;
+  b.textContent = loading ? '⏳ Please wait…' : label;
+}
+
+async function handleLogin() {
+  if (!configured) { showError('login-error', 'Configure firebase-config.js first.'); return; }
+  const email = document.getElementById('login-email').value.trim();
+  const pw    = document.getElementById('login-pw').value;
+  if (!email || !pw) { showError('login-error', 'Please fill in all fields.'); return; }
+  setBtnState('login-btn', true, 'Login →');
+  const r = await DB.login(email, pw);
+  setBtnState('login-btn', false, 'Login →');
+  if (!r.ok) { showError('login-error', r.error); return; }
+  showToast('✅', 'Welcome back!');
+  setTimeout(() => window.location.href = 'dashboard.html', 600);
+}
+
+async function handleRegister() {
+  if (!configured) { showError('reg-error', 'Configure firebase-config.js first.'); return; }
+  const name  = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pw    = document.getElementById('reg-pw').value;
+  const pw2   = document.getElementById('reg-pw2').value;
+  if (!name || !email || !pw) { showError('reg-error', 'Please fill in all fields.'); return; }
+  if (pw !== pw2)             { showError('reg-error', 'Passwords do not match.'); return; }
+  setBtnState('reg-btn', true, 'Create Account →');
+  const r = await DB.register(email, pw, name);
+  setBtnState('reg-btn', false, 'Create Account →');
+  if (!r.ok) { showError('reg-error', r.error); return; }
+  showToast('🎉', 'Account created!');
+  setTimeout(() => window.location.href = 'dashboard.html', 700);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  document.getElementById('register-section').style.display !== 'none'
+    ? handleRegister()
+    : handleLogin();
+});
+
+function showToast(icon, msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-icon').textContent = icon;
+  document.getElementById('toast-msg').textContent  = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+</script>
+</body>
+</html>
